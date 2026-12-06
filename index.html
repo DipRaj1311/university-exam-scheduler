@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ExamFlow | University Examination Scheduler</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-mark">E</div><div><b>ExamFlow</b><small>ACADEMIC OPERATIONS</small></div></div>
+    <div class="side-label">WORKSPACE</div>
+    <a class="nav active" href="#overview"><span>▦</span> Overview</a>
+    <a class="nav" href="#schedule"><span>▤</span> Exam timetable</a>
+    <a class="nav" href="#setup"><span>⚙</span> Scheduling setup</a>
+    <a class="nav" href="#analysis"><span>◫</span> Optimization report</a>
+    <div class="sidebar-bottom"><div class="avatar">AD</div><div><b>Administrator</b><small>University Admin</small></div><span class="dots">•••</span></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div><div class="eyebrow">ACADEMIC MANAGEMENT / SCHEDULER</div><h1>Examination scheduler</h1><p>Build a conflict-aware examination timetable with simulated annealing.</p></div>
+      <div class="top-actions"><span class="live-dot">● System ready</span><button class="btn btn-light" id="resetBtn">↻ Reset demo</button><button class="btn btn-primary" id="generateTop">✦ Generate timetable</button></div>
+    </header>
+
+    <section id="overview" class="stats-grid">
+      <article class="stat-card"><div class="stat-top"><span>Total examinations</span><span class="stat-icon purple">▤</span></div><strong id="examCount">8</strong><small>Across all departments</small></article>
+      <article class="stat-card"><div class="stat-top"><span>Students</span><span class="stat-icon blue">♙</span></div><strong id="studentCount">—</strong><small>Unique student records</small></article>
+      <article class="stat-card"><div class="stat-top"><span>Faculty members</span><span class="stat-icon orange">♧</span></div><strong id="facultyCount">6</strong><small>Available invigilators</small></article>
+      <article class="stat-card"><div class="stat-top"><span>Examination rooms</span><span class="stat-icon green">⌂</span></div><strong id="roomCount">4</strong><small>Configured venues</small></article>
+    </section>
+
+    <section class="content-grid">
+      <article class="panel schedule-panel" id="schedule">
+        <div class="panel-heading"><div><div class="eyebrow">GENERATED OUTPUT</div><h2>Examination timetable</h2><p>Assigned date, time slot, room and invigilator.</p></div><span id="scheduleBadge" class="pill neutral">Demo schedule</span></div>
+        <div class="table-wrap"><table><thead><tr><th>EXAMINATION</th><th>DATE & SLOT</th><th>STUDENTS</th><th>ROOM</th><th>INVIGILATOR</th><th>STATUS</th></tr></thead><tbody id="scheduleBody"></tbody></table></div>
+        <div class="table-foot"><span id="tableSummary">Showing all examinations</span><button class="text-btn" id="downloadBtn">↓ Export CSV</button></div>
+      </article>
+
+      <article class="panel run-panel">
+        <div class="panel-heading"><div><div class="eyebrow">OPTIMIZATION ENGINE</div><h2>Run simulation</h2><p>Configure the algorithm parameters.</p></div><span class="engine-icon">✳</span></div>
+        <label class="field-label">Maximum iterations <b id="iterValue">12,000</b></label>
+        <input id="iterations" type="range" min="1000" max="30000" step="1000" value="12000">
+        <div class="range-ends"><span>1,000</span><span>30,000</span></div>
+        <label class="field-label">Initial temperature <b id="tempValue">100</b></label>
+        <input id="temperature" type="range" min="20" max="300" step="10" value="100">
+        <div class="range-ends"><span>20</span><span>300</span></div>
+        <label class="field-label">Cooling rate <b id="coolValue">0.995</b></label>
+        <input id="cooling" type="range" min="0.90" max="0.999" step="0.001" value="0.995">
+        <div class="range-ends"><span>0.900</span><span>0.999</span></div>
+        <div class="weight-title">COST FUNCTION WEIGHTS <span>Higher = more important</span></div>
+        <div class="weight-row"><label for="wStudent">Student conflicts <b id="wsValue">5</b></label><input id="wStudent" type="range" min="1" max="10" value="5"></div>
+        <div class="weight-row"><label for="wFaculty">Faculty conflicts <b id="wfValue">4</b></label><input id="wFaculty" type="range" min="1" max="10" value="4"></div>
+        <div class="weight-row"><label for="wRoom">Room violations <b id="wrValue">6</b></label><input id="wRoom" type="range" min="1" max="10" value="6"></div>
+        <button class="btn btn-primary run-btn" id="generateBtn">✦ Run simulated annealing</button>
+        <p class="hint">The algorithm searches for a lower-cost allocation. Results depend on the input data and parameters.</p>
+      </article>
+    </section>
+
+    <section class="bottom-grid" id="analysis">
+      <article class="panel">
+        <div class="panel-heading"><div><div class="eyebrow">RESULTS</div><h2>Optimization summary</h2><p>Weighted penalty before and after scheduling.</p></div></div>
+        <div class="cost-comparison">
+          <div><span class="cost-label">INITIAL COST</span><strong id="initialCost">—</strong></div><div class="arrow">→</div>
+          <div><span class="cost-label">FINAL COST</span><strong id="finalCost">—</strong></div>
+          <div class="improvement" id="improvement">Waiting for run</div>
+        </div>
+        <div class="metric-list">
+          <div><span><i class="dot purple-dot"></i> Student clashes</span><b id="studentConflicts">—</b></div>
+          <div><span><i class="dot blue-dot"></i> Faculty clashes</span><b id="facultyConflicts">—</b></div>
+          <div><span><i class="dot orange-dot"></i> Room violations</span><b id="roomConflicts">—</b></div>
+        </div>
+      </article>
+      <article class="panel" id="setup">
+        <div class="panel-heading"><div><div class="eyebrow">INPUT DATA</div><h2>Scheduling dataset</h2><p>Demo data is preloaded. Edit JSON to test your own data.</p></div><button class="text-btn" id="restoreData">Restore sample</button></div>
+        <div class="data-editors">
+          <div><label class="field-label">Examinations JSON</label><textarea id="examsInput" spellcheck="false"></textarea></div>
+          <div><label class="field-label">Resources JSON</label><textarea id="resourcesInput" spellcheck="false"></textarea></div>
+        </div>
+        <div class="editor-footer"><span id="dataMessage">Use valid JSON. Each exam needs id, name and students.</span><button class="btn btn-dark" id="applyData">Apply dataset</button></div>
+      </article>
+    </section>
+    <footer>ExamFlow · University Examination Scheduling System · Simulated Annealing Demonstration</footer>
+  </main>
+  <div id="toast" class="toast"></div>
+  <script src="script.js"></script>
+</body>
+</html>
