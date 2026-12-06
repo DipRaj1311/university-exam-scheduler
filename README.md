@@ -1,50 +1,36 @@
 # ExamFlow — University Examination Scheduling System
 
-A browser-based demonstration of a university examination timetable generator using **Simulated Annealing**.
+A browser-based examination scheduling tool that lets the user create and manage **multiple independent datasets** and generate a timetable using Simulated Annealing.
 
 ## Run the website
-1. Extract `University_Exam_Scheduler.zip`.
+1. Extract the ZIP file.
 2. Open the `university_exam_scheduler` folder.
-3. Double-click `index.html` (or open it in Chrome/Firefox).
-4. Click **Run simulated annealing** to generate an optimized timetable.
+3. Double-click `index.html` in a modern browser.
+4. Create a dataset, add examinations, faculty, rooms and time slots, then run the optimizer.
 
-No installation, server, database, or internet connection is required for the core functionality. Google Fonts are optional; the site falls back to system fonts.
+No server, database, or installation is required for the demo.
 
-## Assignment problem
-The system assigns each examination:
-- a time slot,
-- an invigilating faculty member,
-- an examination room.
+## Add your own datasets
+- Click **New dataset** and give it a name (for example, `CSE Semester 5` or `BBA Semester 2`).
+- Add exams with an ID, name, department and comma-separated student IDs.
+- Add faculty/invigilators.
+- Add rooms and their capacities.
+- Add the available examination time slots.
+- Switch between datasets using the dataset dropdown.
+- Export a dataset as JSON for backup or import a JSON file to add another dataset.
 
-It evaluates the assignment using:
+Datasets are stored in the browser's local storage on that device/browser. They are not automatically shared across different devices or browsers. Use **Export JSON** to back up or transfer a dataset.
+
+## Optimization model
+Each examination receives one time slot, one invigilator and one room. The weighted objective is:
 
 `Cost = w1 × C_student + w2 × C_faculty + w3 × C_room`
 
-Where:
-- `C_student`: number of shared-student clashes between exams scheduled in the same time slot.
-- `C_faculty`: number of pairs of exams in the same time slot assigned to the same faculty member.
-- `C_room`: room double-bookings plus the number of students exceeding a room's capacity.
+- `C_student`: number of shared-student clashes for exam pairs scheduled in the same time slot.
+- `C_faculty`: number of same-time exam pairs assigned to the same invigilator.
+- `C_room`: same-time room double-bookings plus the number of students exceeding a room's capacity.
 
-A lower cost is better. A cost of zero means all three modeled constraints are satisfied.
+Simulated Annealing starts with a random assignment, repeatedly changes one exam's slot/faculty/room, accepts improvements and sometimes accepts worse moves according to `e^(-Δ/T)`, gradually cools the temperature, and keeps the best assignment found.
 
-## Simulated Annealing used
-1. Create a random timetable (initial solution).
-2. Calculate its weighted cost.
-3. Create a neighbour by randomly changing one exam's time slot, faculty member, or room.
-4. If the new solution is better, accept it.
-5. If it is worse, accept it with probability `e^(-Δ/T)` so the search can escape local minima.
-6. Reduce temperature using the cooling rate.
-7. Keep the best solution found and display its timetable and cost.
-
-## Editing the dataset
-The two JSON editors let you modify:
-- `Examinations JSON`: each item requires `id`, `name`, and `students` (array of student IDs). `department` is optional.
-- `Resources JSON`: requires `faculty`, `rooms` (each room has `name` and numeric `capacity`), and `slots`.
-
-Example exam:
-```json
-{"id":"CS401","name":"Algorithms","department":"CSE","students":["S01","S02"]}
-```
-
-## Important modeling note
-This is a teaching/demo implementation. Each exam is assigned one invigilator and one room. Room capacity is checked against the number of students registered for that exam. If your college specifies multiple invigilators, multiple rooms per exam, exam durations spanning multiple slots, or a different definition of `C_room`, the model should be extended accordingly. The displayed date labels are illustrative sample dates.
+## Modeling limitations
+This is an educational prototype. Each exam is assigned exactly one room and one invigilator. Exam duration is represented by a single time slot. Student clashes, faculty clashes and room-capacity violations are penalized in the objective; they are not hard constraints guaranteed to be zero. The algorithm may return a non-zero cost if the supplied resources are insufficient or the search does not find a zero-cost arrangement.

@@ -1,120 +1,43 @@
-const sampleExams = [
- {id:"CS301",name:"Data Structures",department:"Computer Science",students:["S01","S02","S03","S04","S05","S06","S07"],duration:1},
- {id:"CS302",name:"Operating Systems",department:"Computer Science",students:["S01","S02","S03","S08","S09","S10"],duration:1},
- {id:"CS303",name:"Database Management",department:"Computer Science",students:["S04","S05","S06","S08","S11"],duration:1},
- {id:"MA201",name:"Engineering Mathematics",department:"Mathematics",students:["S01","S04","S08","S12","S13","S14"],duration:1},
- {id:"EC202",name:"Digital Electronics",department:"Electronics",students:["S02","S05","S09","S12"],duration:1},
- {id:"CS304",name:"Computer Networks",department:"Computer Science",students:["S03","S06","S10","S11","S13"],duration:1},
- {id:"HU101",name:"Professional Communication",department:"Humanities",students:["S07","S09","S14","S15"],duration:1},
- {id:"CS305",name:"Theory of Computation",department:"Computer Science",students:["S01","S05","S10","S13","S15"],duration:1}
-];
-const sampleResources = {
- faculty:["Dr. Mehta","Prof. Roy","Dr. Sen","Prof. Das","Dr. Khan","Prof. Bose"],
- rooms:[{"name":"Hall A","capacity":8},{"name":"Hall B","capacity":6},{"name":"Room 201","capacity":5},{"name":"Room 202","capacity":4}],
- slots:["09:00–12:00","13:00–16:00","09:00–12:00 (Day 2)","13:00–16:00 (Day 2)"]
-};
-let exams = structuredClone(sampleExams), resources = structuredClone(sampleResources), currentSchedule = [], lastResult = null;
+const STORE_KEY = 'examflow.datasets.v2';
 const $ = id => document.getElementById(id);
-const dateNames = ["12 Jan 2027","13 Jan 2027","14 Jan 2027","15 Jan 2027"];
-function uniqueStudents(){return new Set(exams.flatMap(e=>e.students)).size}
-function updateStats(){$("examCount").textContent=exams.length;$("studentCount").textContent=uniqueStudents();$("facultyCount").textContent=resources.faculty.length;$("roomCount").textContent=resources.rooms.length}
-function showToast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600)}
-function fillEditors(){$("examsInput").value=JSON.stringify(exams,null,2);$("resourcesInput").value=JSON.stringify(resources,null,2)}
-function randomInt(n){return Math.floor(Math.random()*n)}
-function makeInitial(){return exams.map(()=>({slot:randomInt(resources.slots.length),faculty:randomInt(resources.faculty.length),room:randomInt(resources.rooms.length)}))}
-function countCosts(state){
- let student=0,faculty=0,room=0;
- for(let i=0;i<exams.length;i++) for(let j=i+1;j<exams.length;j++){
-  if(state[i].slot===state[j].slot){
-   const shared=exams[i].students.filter(s=>exams[j].students.includes(s)).length;
-   student+=shared;
-   if(state[i].faculty===state[j].faculty) faculty++;
-   if(state[i].room===state[j].room) room++;
-  }
- }
- for(let i=0;i<exams.length;i++){
-  const capacity=resources.rooms[state[i].room].capacity;
-  if(exams[i].students.length>capacity) room+=exams[i].students.length-capacity;
- }
- return {student,faculty,room};
-}
-function weighted(c,w){return c.student*w.student+c.faculty*w.faculty+c.room*w.room}
-function cloneState(s){return s.map(x=>({...x}))}
-function neighbor(state){
- const next=cloneState(state),i=randomInt(next.length),choice=randomInt(3);
- if(choice===0) next[i].slot=randomInt(resources.slots.length);
- if(choice===1) next[i].faculty=randomInt(resources.faculty.length);
- if(choice===2) next[i].room=randomInt(resources.rooms.length);
- return next;
-}
-function anneal(iterations,temp,cooling,weights){
- let current=makeInitial(),currentCost=weighted(countCosts(current),weights);
- let best=cloneState(current),bestCost=currentCost,temperature=temp;
- const initialCost=currentCost;
- for(let k=0;k<iterations;k++){
-  const candidate=neighbor(current),candidateCost=weighted(countCosts(candidate),weights);
-  const delta=candidateCost-currentCost;
-  if(delta<0 || Math.random()<Math.exp(-delta/Math.max(temperature,0.000001))){
-   current=candidate;currentCost=candidateCost;
-  }
-  if(currentCost<bestCost){best=cloneState(current);bestCost=currentCost}
-  temperature*=cooling;
-  if(temperature<0.00001) temperature=0.00001;
- }
- return {state:best,initialCost,finalCost:bestCost,costs:countCosts(best)};
-}
-function renderSchedule(state){
- currentSchedule=state.map((a,i)=>({exam:exams[i],...a}));
- const body=$("scheduleBody");body.innerHTML="";
- currentSchedule.forEach(row=>{
-  const tr=document.createElement("tr");
-  const vals=[`<span>${escapeHtml(row.exam.name)}</span><small>${escapeHtml(row.exam.id)} · ${escapeHtml(row.exam.department||"Department")}</small>`,
-  `${dateNames[row.slot%dateNames.length]}<small>${escapeHtml(resources.slots[row.slot])}</small>`,
-  `${row.exam.students.length} students`,escapeHtml(resources.rooms[row.room].name),escapeHtml(resources.faculty[row.faculty]),'<span class="status">Scheduled</span>'];
-  vals.forEach(v=>{const td=document.createElement("td");td.innerHTML=v;tr.appendChild(td)});body.appendChild(tr);
- });
- $("tableSummary").textContent=`Showing ${currentSchedule.length} examinations`;
-}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function updateReport(result){
- $("initialCost").textContent=result.initialCost;$("finalCost").textContent=result.finalCost;
- const reduction=result.initialCost===0?0:Math.max(0,Math.round((1-result.finalCost/result.initialCost)*100));
- $("improvement").textContent=result.finalCost===0?"Zero weighted conflicts":`${reduction}% lower cost`;
- $("studentConflicts").textContent=result.costs.student;$("facultyConflicts").textContent=result.costs.faculty;$("roomConflicts").textContent=result.costs.room;
- $("scheduleBadge").textContent=result.finalCost===0?"Conflict-free schedule":"Optimized schedule";
- $("scheduleBadge").className="pill "+(result.finalCost===0?"success":"neutral");
-}
-function getWeights(){return {student:+$("wStudent").value,faculty:+$("wFaculty").value,room:+$("wRoom").value}}
-function generate(){
- if(!exams.length||!resources.faculty.length||!resources.rooms.length||!resources.slots.length){showToast("Add at least one exam, faculty member, room and time slot.");return}
- if(exams.some(e=>!Array.isArray(e.students)||!e.students.length)){showToast("Every examination must have a students array.");return}
- $("generateBtn").disabled=true;$("generateTop").disabled=true;$("generateBtn").textContent="Optimizing…";
- setTimeout(()=>{
-  const result=anneal(+$("iterations").value,+$("temperature").value,+$("cooling").value,getWeights());
-  lastResult=result;renderSchedule(result.state);updateReport(result);
-  $("generateBtn").disabled=false;$("generateTop").disabled=false;$("generateBtn").textContent="✦ Run simulated annealing";
-  showToast("Timetable optimization completed.");
- },30);
-}
-function applyDataset(){
- try{
-  const e=JSON.parse($("examsInput").value),r=JSON.parse($("resourcesInput").value);
-  if(!Array.isArray(e)||!r||!Array.isArray(r.faculty)||!Array.isArray(r.rooms)||!Array.isArray(r.slots))throw Error("Expected an exams array and resources with faculty, rooms and slots arrays.");
-  if(e.some(x=>!x.id||!x.name||!Array.isArray(x.students)))throw Error("Each exam needs id, name and students array.");
-  if(!r.faculty.length||!r.rooms.length||!r.slots.length||r.rooms.some(x=>!x.name||!Number.isFinite(+x.capacity)||+x.capacity<0))throw Error("Provide faculty, rooms with valid capacities, and time slots.");
-  exams=e;resources=r;currentSchedule=[];updateStats();$("scheduleBody").innerHTML="";$("tableSummary").textContent="Dataset updated. Generate a timetable.";showToast("Dataset applied successfully.");
- }catch(err){$("dataMessage").textContent=err.message;$("dataMessage").style.color="#c45b5b";showToast("Could not apply dataset. Check JSON.");}
-}
-function exportCSV(){
- if(!currentSchedule.length){showToast("Generate a timetable before exporting.");return}
- const rows=[["Exam ID","Examination","Department","Date","Time slot","Students","Room","Capacity","Invigilator"]];
- currentSchedule.forEach(x=>rows.push([x.exam.id,x.exam.name,x.exam.department||"",dateNames[x.slot%dateNames.length],resources.slots[x.slot],x.exam.students.length,resources.rooms[x.room].name,resources.rooms[x.room].capacity,resources.faculty[x.faculty]]));
- const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");
- const a=document.createElement("a"),url=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.href=url;a.download="exam-timetable.csv";a.click();URL.revokeObjectURL(url);
-}
-$("generateBtn").addEventListener("click",generate);$("generateTop").addEventListener("click",generate);
-$("applyData").addEventListener("click",applyDataset);$("restoreData").addEventListener("click",()=>{exams=structuredClone(sampleExams);resources=structuredClone(sampleResources);fillEditors();updateStats();showToast("Sample dataset restored.")});
-$("downloadBtn").addEventListener("click",exportCSV);
-$("resetBtn").addEventListener("click",()=>{exams=structuredClone(sampleExams);resources=structuredClone(sampleResources);fillEditors();updateStats();currentSchedule=[];renderSchedule(makeInitial());$("scheduleBadge").textContent="Demo schedule";$("scheduleBadge").className="pill neutral";$("initialCost").textContent="—";$("finalCost").textContent="—";$("improvement").textContent="Waiting for run";$("studentConflicts").textContent="—";$("facultyConflicts").textContent="—";$("roomConflicts").textContent="—";showToast("Demo reset.")});
-[["iterations","iterValue",v=>Number(v).toLocaleString()],["temperature","tempValue",v=>v],["cooling","coolValue",v=>(+v).toFixed(3)],["wStudent","wsValue",v=>v],["wFaculty","wfValue",v=>v],["wRoom","wrValue",v=>v]].forEach(([id,out,fmt])=>$(id).addEventListener("input",e=>$(out).textContent=fmt(e.target.value)));
-fillEditors();updateStats();renderSchedule(makeInitial());
+const blankDataset = name => ({id:crypto.randomUUID(),name,exams:[],faculty:[],rooms:[],slots:[]});
+let datasets = loadDatasets();
+let activeId = datasets[0]?.id || null;
+let currentSchedule = [];
+let lastResult = null;
+function loadDatasets(){try{const value=JSON.parse(localStorage.getItem(STORE_KEY)||'[]');return Array.isArray(value)?value:[]}catch{return []}}
+function save(){localStorage.setItem(STORE_KEY,JSON.stringify(datasets))}
+function active(){return datasets.find(d=>d.id===activeId)||null}
+function toast(message){const el=$('toast');el.textContent=message;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)}
+function escapeHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function ensureDataset(){if(!activeId){toast('Create a dataset first.');return false}return true}
+function resetResult(){currentSchedule=[];lastResult=null;$('scheduleBody').innerHTML='<tr><td colspan="5" class="empty">Add examinations and generate a timetable.</td></tr>';$('tableSummary').textContent='No timetable generated';$('scheduleBadge').textContent='Not generated';$('scheduleBadge').className='pill neutral';$('initialCost').textContent='—';$('finalCost').textContent='—';$('improvement').textContent='Waiting for run';$('studentConflicts').textContent='—';$('facultyConflicts').textContent='—';$('roomConflicts').textContent='—'}
+function render(){const d=active();$('datasetSelect').innerHTML=datasets.map(x=>`<option value="${x.id}">${escapeHtml(x.name)}</option>`).join('')||'<option value="">No datasets</option>';if(d)$('datasetSelect').value=d.id;$('activeDatasetName').textContent=d?d.name:'No dataset selected';$('datasetMeta').textContent=d?`${d.exams.length} exams · ${d.faculty.length} faculty · ${d.rooms.length} rooms · ${d.slots.length} time slots`:'Create a dataset and enter your university data to begin.';$('examCount').textContent=d?.exams.length||0;$('studentCount').textContent=d?new Set(d.exams.flatMap(e=>e.students)).size:0;$('facultyCount').textContent=d?.faculty.length||0;$('roomCount').textContent=d?.rooms.length||0;$('examListCount').textContent=d?.exams.length||0;
+$('examList').innerHTML=d?.exams.length?d.exams.map((e,i)=>`<div class="list-row"><div><b>${escapeHtml(e.id)} · ${escapeHtml(e.name)}</b><small>${escapeHtml(e.department||'No department')} · ${e.students.length} students</small></div><button class="remove" data-remove="exam" data-index="${i}" title="Remove exam">×</button></div>`).join(''):'<p class="empty-note">No exams added yet.</p>';
+$('facultyList').innerHTML=d?.faculty.length?d.faculty.map((v,i)=>`<div class="list-row"><span>${escapeHtml(v)}</span><button class="remove" data-remove="faculty" data-index="${i}">×</button></div>`).join(''):'<p class="empty-note">No faculty added yet.</p>';
+$('roomList').innerHTML=d?.rooms.length?d.rooms.map((v,i)=>`<div class="list-row"><span>${escapeHtml(v.name)} <small>Capacity: ${v.capacity}</small></span><button class="remove" data-remove="rooms" data-index="${i}">×</button></div>`).join(''):'<p class="empty-note">No rooms added yet.</p>';
+$('slotList').innerHTML=d?.slots.length?d.slots.map((v,i)=>`<div class="list-row"><span>${escapeHtml(v)}</span><button class="remove" data-remove="slots" data-index="${i}">×</button></div>`).join(''):'<p class="empty-note">No time slots added yet.</p>';
+$('deleteDatasetBtn').disabled=!d;}
+function createDataset(){const name=prompt('Enter a name for this dataset (e.g. CSE Semester 5):');if(name===null)return;if(!name.trim()){toast('Dataset name cannot be empty.');return}const d=blankDataset(name.trim());datasets.push(d);activeId=d.id;save();resetResult();render();toast('New empty dataset created. Add your data below.')}
+function addExam(){if(!ensureDataset())return;const id=$('examId').value.trim(),name=$('examName').value.trim(),department=$('examDept').value.trim(),students=[...new Set($('examStudents').value.split(',').map(x=>x.trim()).filter(Boolean))];if(!id||!name||!students.length){toast('Enter exam ID, exam name and at least one student ID.');return}const d=active();if(d.exams.some(e=>e.id.toLowerCase()===id.toLowerCase())){toast('An exam with this ID already exists.');return}d.exams.push({id,name,department,students});['examId','examName','examDept','examStudents'].forEach(k=>$(k).value='');save();resetResult();render();toast('Examination added.')}
+function addFaculty(){if(!ensureDataset())return;const v=$('facultyName').value.trim();if(!v)return toast('Enter a faculty name.');const d=active();if(d.faculty.some(x=>x.toLowerCase()===v.toLowerCase()))return toast('Faculty already exists.');d.faculty.push(v);$('facultyName').value='';save();render();toast('Faculty member added.')}
+function addRoom(){if(!ensureDataset())return;const name=$('roomName').value.trim(),capacity=Number($('roomCapacity').value);if(!name||!Number.isInteger(capacity)||capacity<1)return toast('Enter a room name and a positive whole-number capacity.');const d=active();if(d.rooms.some(x=>x.name.toLowerCase()===name.toLowerCase()))return toast('Room already exists.');d.rooms.push({name,capacity});$('roomName').value='';$('roomCapacity').value='';save();render();toast('Room added.')}
+function addSlot(){if(!ensureDataset())return;const v=$('slotName').value.trim();if(!v)return toast('Enter a time slot.');const d=active();if(d.slots.some(x=>x.toLowerCase()===v.toLowerCase()))return toast('Time slot already exists.');d.slots.push(v);$('slotName').value='';save();render();toast('Time slot added.')}
+function removeItem(type,index){const d=active();if(!d)return;d[type].splice(index,1);save();resetResult();render();toast('Item removed.')}
+function validateDataset(d){if(!d)return 'Create or select a dataset first.';if(!d.exams.length)return 'Add at least one examination.';if(!d.faculty.length)return 'Add at least one faculty member.';if(!d.rooms.length)return 'Add at least one room.';if(!d.slots.length)return 'Add at least one time slot.';if(d.exams.some(e=>!e.students.length))return 'Every exam must have at least one student ID.';return null}
+function random(n){return Math.floor(Math.random()*n)}
+function initialState(d){return d.exams.map(()=>({slot:random(d.slots.length),faculty:random(d.faculty.length),room:random(d.rooms.length)}))}
+function clone(s){return s.map(x=>({...x}))}
+function scoreParts(d,state){let student=0,faculty=0,room=0;for(let i=0;i<d.exams.length;i++){if(d.exams[i].students.length>d.rooms[state[i].room].capacity)room+=d.exams[i].students.length-d.rooms[state[i].room].capacity;for(let j=i+1;j<d.exams.length;j++){if(state[i].slot!==state[j].slot)continue;student+=d.exams[i].students.filter(s=>d.exams[j].students.includes(s)).length;if(state[i].faculty===state[j].faculty)faculty++;if(state[i].room===state[j].room)room++;}}return{student,faculty,room}}
+function totalCost(p,w){return p.student*w.student+p.faculty*w.faculty+p.room*w.room}
+function neighbour(state,d){const n=clone(state),i=random(n.length),c=random(3);if(c===0)n[i].slot=random(d.slots.length);else if(c===1)n[i].faculty=random(d.faculty.length);else n[i].room=random(d.rooms.length);return n}
+function runAnnealing(d){const w={student:+$('wStudent').value,faculty:+$('wFaculty').value,room:+$('wRoom').value};let cur=initialState(d),curCost=totalCost(scoreParts(d,cur),w),best=clone(cur),bestCost=curCost,t=+$('temperature').value;const initialCost=curCost,iterations=+$('iterations').value,cooling=+$('cooling').value;for(let k=0;k<iterations;k++){const candidate=neighbour(cur,d),candidateCost=totalCost(scoreParts(d,candidate),w),delta=candidateCost-curCost;if(delta<0||Math.random()<Math.exp(-delta/Math.max(t,1e-8))){cur=candidate;curCost=candidateCost}if(curCost<bestCost){best=clone(cur);bestCost=curCost}t=Math.max(t*cooling,1e-8)}return{state:best,initialCost,finalCost:bestCost,parts:scoreParts(d,best)}}
+function renderSchedule(d,state){currentSchedule=d.exams.map((exam,i)=>({exam,...state[i]}));$('scheduleBody').innerHTML=currentSchedule.map(row=>`<tr><td><b>${escapeHtml(row.exam.name)}</b><small>${escapeHtml(row.exam.id)} · ${escapeHtml(row.exam.department||'Department')}</small></td><td>${escapeHtml(d.slots[row.slot])}</td><td>${row.exam.students.length}</td><td>${escapeHtml(d.rooms[row.room].name)}</td><td>${escapeHtml(d.faculty[row.faculty])}</td></tr>`).join('');$('tableSummary').textContent=`Showing ${currentSchedule.length} examinations`}
+function generate(){const d=active(),error=validateDataset(d);if(error)return toast(error);$('generateBtn').disabled=true;$('generateTop').disabled=true;$('generateBtn').textContent='Optimizing…';setTimeout(()=>{const result=runAnnealing(d);lastResult=result;renderSchedule(d,result.state);$('initialCost').textContent=result.initialCost;$('finalCost').textContent=result.finalCost;const improvement=result.initialCost?Math.max(0,Math.round((1-result.finalCost/result.initialCost)*100)):0;$('improvement').textContent=result.finalCost===0?'Zero weighted conflicts':`${improvement}% lower cost`;$('studentConflicts').textContent=result.parts.student;$('facultyConflicts').textContent=result.parts.faculty;$('roomConflicts').textContent=result.parts.room;$('scheduleBadge').textContent=result.finalCost===0?'Conflict-free':'Optimized';$('scheduleBadge').className='pill '+(result.finalCost===0?'success':'neutral');$('generateBtn').disabled=false;$('generateTop').disabled=false;$('generateBtn').textContent='✦ Run simulated annealing';toast('Timetable optimization completed.')},25)}
+function exportJSON(){const d=active();if(!d)return toast('Create a dataset first.');const blob=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});downloadBlob(blob,`${d.name.replace(/[^a-z0-9-_]+/gi,'_')}.json`)}
+function importJSON(file){const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);const items=Array.isArray(data)?data:[data];let added=0;for(const raw of items){if(!raw||!Array.isArray(raw.exams)||!Array.isArray(raw.faculty)||!Array.isArray(raw.rooms)||!Array.isArray(raw.slots))throw Error('Each dataset must contain exams, faculty, rooms and slots arrays.');const d={id:crypto.randomUUID(),name:String(raw.name||file.name.replace(/\.json$/i,''))+ (datasets.some(x=>x.name===raw.name)?' (Imported)':''),exams:raw.exams.map(e=>({id:String(e.id),name:String(e.name),department:String(e.department||''),students:Array.isArray(e.students)?e.students.map(String):[]})),faculty:raw.faculty.map(String),rooms:raw.rooms.map(r=>({name:String(r.name),capacity:Number(r.capacity)})),slots:raw.slots.map(String)};if(d.rooms.some(r=>!r.name||!Number.isFinite(r.capacity)||r.capacity<1))throw Error('Room entries need a name and positive capacity.');datasets.push(d);activeId=d.id;added++}save();resetResult();render();toast(`${added} dataset(s) imported.`)}catch(e){toast(`Import failed: ${e.message}`)}};reader.readAsText(file)}
+function downloadBlob(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+function exportCSV(){if(!currentSchedule.length)return toast('Generate a timetable first.');const d=active();const rows=[['Exam ID','Examination','Department','Time slot','Students','Room','Room capacity','Invigilator'],...currentSchedule.map(x=>[x.exam.id,x.exam.name,x.exam.department,d.slots[x.slot],x.exam.students.length,d.rooms[x.room].name,d.rooms[x.room].capacity,d.faculty[x.faculty]])];const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');downloadBlob(new Blob([csv],{type:'text/csv'}),'exam-timetable.csv')}
+$('newDatasetBtn').addEventListener('click',createDataset);$('datasetSelect').addEventListener('change',e=>{activeId=e.target.value||null;resetResult();render()});$('addExamBtn').addEventListener('click',addExam);$('addFacultyBtn').addEventListener('click',addFaculty);$('addRoomBtn').addEventListener('click',addRoom);$('addSlotBtn').addEventListener('click',addSlot);$('generateBtn').addEventListener('click',generate);$('generateTop').addEventListener('click',generate);$('exportBtn').addEventListener('click',exportJSON);$('downloadBtn').addEventListener('click',exportCSV);$('importBtn').addEventListener('click',()=>$('importFile').click());$('importFile').addEventListener('change',e=>{if(e.target.files[0])importJSON(e.target.files[0]);e.target.value=''});$('deleteDatasetBtn').addEventListener('click',()=>{const d=active();if(!d)return;if(!confirm(`Delete dataset "${d.name}"? This cannot be undone unless you exported a backup.`))return;datasets=datasets.filter(x=>x.id!==d.id);activeId=datasets[0]?.id||null;save();resetResult();render();toast('Dataset deleted.')});document.addEventListener('click',e=>{const b=e.target.closest('[data-remove]');if(b)removeItem(b.dataset.remove,+b.dataset.index)});
+[['iterations','iterValue',v=>Number(v).toLocaleString()],['temperature','tempValue',v=>v],['cooling','coolValue',v=>(+v).toFixed(3)],['wStudent','wsValue',v=>v],['wFaculty','wfValue',v=>v],['wRoom','wrValue',v=>v]].forEach(([id,out,fmt])=>$(id).addEventListener('input',e=>$(out).textContent=fmt(e.target.value)));
+if(!datasets.length){const d=blankDataset('My First Dataset');datasets.push(d);activeId=d.id;save()}render();resetResult();
